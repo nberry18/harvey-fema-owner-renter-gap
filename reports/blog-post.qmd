@@ -1,0 +1,161 @@
+
+# Load in Packages
+```{r}
+library(tidyverse)
+library(geosphere)
+library(sf)
+library(spdep)
+set.seed(222)
+theme_set(theme_bw())
+```
+
+# Load Data
+```{r}
+harvey <- read_csv("data/disaster_4332.csv")
+tx_zcta <- st_read("data/tl_2010_48_zcta510/tl_2010_48_zcta510.shp")
+```
+
+# Data Cleaning
+```{r}
+# Select columns
+harvey_filtered <- harvey |>
+    select(ownRent, ppfvl, grossIncome, ihpAmount, onaAmount, haAmount, damagedZipCode) |> 
+    filter(ownRent %in% c("Owner", "Renter")) # get rid of non-labled rows
+
+# Log Transform
+pseudo_log_transform <- harvey_filtered |> 
+    filter(ppfvl>0, ihpAmount>0) |> 
+    mutate(
+      logihpAmount = log(ihpAmount), 
+      logppfvl = log(ppfvl),  
+      grossIncome = ifelse(grossIncome == "0", "<$15,000", grossIncome),
+      co2 = factor(grossIncome, levels = c("<$15,000", "$15,000-$30,000", "$30,001-$60,000", "$60,001-$120,000", "$120,001-$175,000", ">$175,000 "))) 
+```
+
+# Raw Data Visulized
+```{r}
+pseudo_log_transform |> 
+  filter(ppfvl<50000) |> 
+  ggplot(aes(x=logppfvl, y=logihpAmount)) +
+  geom_hex()
+```
+
+# Linear Model
+```{r}
+# Pseudo Log Transform Linear Model
+lm_pseudo_log_transform <- lm(logihpAmount ~ logppfvl * ownRent + grossIncome, data = pseudo_log_transform)
+
+# Model summary
+summary(lm_pseudo_log_transform)
+```
+
+# Linear Model Graph
+```{r}
+betas <- coef(lm_pseudo_log_transform)
+
+inc_levels <- c(0,                                     # <$15,000 (reference)
+               betas["grossIncome$15,000-$30,000"],
+               betas["grossIncome$30,001-$60,000"],
+               betas["grossIncome$60,001-$120,000"],
+               betas["grossIncome$120,001-$175,000"],
+               betas["grossIncome>$175,000"])
+
+inc_names <- c("<$15,000", "$15,000-$30,000", "$30,001-$60,000",
+               "$60,001-$120,000", "$120,001-$175,000", ">$175,000")
+
+ownRent_lines <- tibble(
+  ownRent = c("Owner", "Renter"),
+  intercept = c(
+    betas["(Intercept)"], # Owner
+    betas["(Intercept)"] + betas['ownRentRenter']  # Renter
+  ),
+  slope = c(
+    betas["logppfvl"], # Owner
+    betas["logppfvl"] + betas["logppfvl:ownRentRenter"] # Renter
+    )
+)
+
+ggplot(pseudo_log_transform, aes(x = logppfvl, y = logihpAmount, color = ownRent)) +
+  geom_point(alpha = 0.5) +
+  # Model with one line per tenure
+  geom_abline(
+    aes(intercept = intercept, slope = slope, color = ownRent),
+    data = ownRent_lines,
+    linewidth = 1
+  ) +
+  facet_wrap(~ grossIncome) +
+  labs(
+    x = "log(Personal property verified loss)",
+    y = "log(IHP amount)",
+    color = "Tenure"
+  )
+```
+
+# Spatial Autocorrelation
+```{r}
+pseudo_log_transform$resid <- resid(lm_pseudo_log_transform)
+
+resid_by_zip <- pseudo_log_transform |> 
+  summarize(mean_resid = mean(resid), N = n(), .by = damagedZipCode) |> 
+  mutate(damagedZipCode = as.character(damagedZipCode))
+
+resid_by_zip_sf <- tx_zcta |> 
+  select(ZCTA5CE10) |> 
+  right_join(resid_by_zip, by = join_by(ZCTA5CE10 == damagedZipCode)) |> 
+  filter(!st_is_empty(geometry))
+
+# map of residuals, aggregated by zip code
+ggplot(resid_by_zip_sf, aes(fill = mean_resid)) +
+  geom_sf() +
+  scale_fill_distiller(palette = "RdYlBu", direction = 1)
+
+# Test for spatial autocorrelation of the residuals with Moran's I
+tx_zc_neighbors <- poly2nb(resid_by_zip_sf, queen = TRUE)
+tx_zc_weights <- nb2listw(tx_zc_neighbors, style = "W", zero.policy = TRUE)
+
+# Run a permutation on Moran's I
+resid_moran <- moran.mc(resid_by_zip_sf$mean_resid, listw = tx_zc_weights, nsim = 999, zero.policy = TRUE)
+plot(resid_moran)
+```
+
+# Question
+Given PPFVL is the same, how does renter/owner status affect FEMA payout after Hurricane Harvey?
+
+| Column | Description |
+|---|---|
+| `ppfvl` | Unique property identifier |
+| `ihpAmount` | Total financial IHP award for Housing Assistance (`haAmount`) and/or Other Needs Assistance (`onaAmount`), in U.S. dollars |
+| `ownRent` | Is the applicant the Owner or a Renter of the damaged dwelling? O - Owner; R - Renter; null - Unknown |
+| `grossIncome` | Self-reported gross income range in U.S. dollars. Values can be <$15,000, $15,000-$30,000, $30,001-$60,000, $60,001-$120,000, $120,001-$175,000, >$175,000 |
+
+
+# DAG
+```{mermaid}
+flowchart LR
+  OR{"Owner/Renter: Predictor"} --> FEMA{"FEMA Payout (IHP Amount): Response"}
+  INC["Gross Income: Confounder"] --> PPFVL["Personal Property Loss: Mediator"]
+  INC --> OR
+  PPFVL --> FEMA
+```
+
+# Beta Equation
+
+$$
+\begin{aligned}
+\log(\text{IHP}) = {} & \beta_0 + \beta_1 \log(\text{PPFVL}) + \beta_2\,\text{Renter} \\
+& + \beta_3\,\text{Inc}_{15\text{–}30k} + \beta_4\,\text{Inc}_{30\text{–}60k} + \beta_5\,\text{Inc}_{60\text{–}120k} \\
+& + \beta_6\,\text{Inc}_{120\text{–}175k} + \beta_7\,\text{Inc}_{>175k} \\
+& + \beta_8 \left[\log(\text{PPFVL}) \times \text{Renter}\right] + \varepsilon \\[6pt]
+\varepsilon \sim {} & \text{Normal}(0, \sigma)
+\end{aligned}
+$$
+
+| Tenure | Intercept | Slope |
+|---|---|---|
+| Owner | $\beta_0$ + gross income factor | $\beta_1$ |
+| Renter | $\beta_0$ + $\beta_2$ + gross income factor| $\beta_1$ + $\beta_8$ |
+
+
+```{r}
+
+```
