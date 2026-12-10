@@ -1,3 +1,58 @@
+---
+title: "Weathering the Storm: FEMA Aid for Homeowners and Renters After Hurricane Harvey"
+description: "A Statistical Comparison of FEMA Assistance for Homeowners and Renters with Equivalent Personal Property Loss and Gross Income"
+date: 12-10-2026
+execute: 
+  warning: false
+---
+
+# Introduction and Background
+
+
+
+# About the Data
+
+
+
+# Question
+Given PPFVL is the same, how does renter/owner status affect FEMA payout after Hurricane Harvey?
+
+# Variables 
+| Column | Description | Type of Variable |
+|---|---|---|
+| `ppfvl` | FEMA-determined value of disaster-caused damage to personal property components, including appliances, furniture, etc. | Continous Predictor (Mediator) |
+| `ihpAmount` | Total financial IHP award for Housing Assistance (`haAmount`) and/or Other Needs Assistance (`onaAmount`), in U.S. dollars | Continous Response |
+| `ownRent` | Is the applicant the Owner or a Renter of the damaged dwelling? Owner, Renter and Unknown | Categorical - Main Predictor |
+| `grossIncome` | Self-reported gross income range in U.S. dollars. Values can be <$15,000, $15,000-$30,000, $30,001-$60,000, $60,001-$120,000, $120,001-$175,000, >$175,000 | Categorical Predictor (Confounder) |
+
+
+# DAG
+```{mermaid}
+flowchart LR
+  OR{"Owner/Renter: Predictor"} --> FEMA{"FEMA Payout - IHP Amount: Response"}
+  INC("Gross Income") --> PPFVL("Personal Property Loss")
+  INC --> OR
+  PPFVL --> FEMA
+```
+
+# Hypothesis
+
+H0 = There is no difference in FEMA Individuals and Housing Program payout between homeowners and renters when PPFVL is the same. (beta_1 = beta_8)
+
+HA =  There is a difference in FEMA Individuals and Housing Program payout between homeowners and renters when PPFVL is the same. (beta_1 =/ beta_8)
+
+
+# Beta Equation
+
+$$
+\begin{aligned}
+\log(\text{IHP}) = {} & \beta_0 + \beta_1 \log(\text{PPFVL}) + \beta_2\,\text{Renter} \\
+& + \beta_3\,\text{Inc}_{15\text{–}30k} + \beta_4\,\text{Inc}_{30\text{–}60k} + \beta_5\,\text{Inc}_{60\text{–}120k} \\
+& + \beta_6\,\text{Inc}_{120\text{–}175k} + \beta_7\,\text{Inc}_{>175k} \\
+& + \beta_8 \left[\log(\text{PPFVL}) \times \text{Renter}\right] + \varepsilon \\[6pt]
+\varepsilon \sim {} & \text{Normal}(0, \sigma)
+\end{aligned}
+$$
 
 # Load in Packages
 ```{r}
@@ -5,6 +60,8 @@ library(tidyverse)
 library(geosphere)
 library(sf)
 library(spdep)
+library(ggrepel)
+
 set.seed(222)
 theme_set(theme_bw())
 ```
@@ -32,6 +89,11 @@ pseudo_log_transform <- harvey_filtered |>
       co2 = factor(grossIncome, levels = c("<$15,000", "$15,000-$30,000", "$30,001-$60,000", "$60,001-$120,000", "$120,001-$175,000", ">$175,000 "))) 
 ```
 
+```{r}
+ha_Renters <- harvey_filtered |> 
+  filter(ownRent == "Renter", haAmount > 0)
+```
+
 # Raw Data Visulized
 ```{r}
 pseudo_log_transform |> 
@@ -40,7 +102,13 @@ pseudo_log_transform |>
   geom_hex()
 ```
 
-# Linear Model
+# Log Transformed Linear Model
+
+## About the model
+
+Log transformed linear model: The raw data of PPFVL is right-skewed and the change between each dollar was very small. Log-transforming the variables created a more normal distribution. Because dollar amounts for PPFVL were concentrated at low values with a long tail of large ones and IHP amounts are also in U.S. dollars and skewed, both variables were log transformed. Because log(0) is undefined, applicants with $0 in either variable were removed. This limits the analysis to applicants who had verified personal property loss and received IHP aid, so the model describes how much aid recipients got relative to their losses, not who was approved or denied.
+
+
 ```{r}
 # Pseudo Log Transform Linear Model
 lm_pseudo_log_transform <- lm(logihpAmount ~ logppfvl * ownRent + grossIncome, data = pseudo_log_transform)
@@ -49,11 +117,21 @@ lm_pseudo_log_transform <- lm(logihpAmount ~ logppfvl * ownRent + grossIncome, d
 summary(lm_pseudo_log_transform)
 ```
 
+| Tenure | Intercept | Slope |
+|---|---|---|
+| Owner | $\beta_0$ + gross income factor | $\beta_1$ |
+| Renter | $\beta_0$ + $\beta_2$ + gross income factor| $\beta_1$ + $\beta_8$ |
+
+## Coegfficent Described
+
 # Linear Model Graph
 ```{r}
+lm_pseudo_log_transform <- lm(logihpAmount ~ logppfvl * ownRent + grossIncome, data = pseudo_log_transform)
+summary(lm_pseudo_log_transform)
+
 betas <- coef(lm_pseudo_log_transform)
 
-inc_levels <- c(0,                                     # <$15,000 (reference)
+inc_betas <- c(0,                                     # <$15,000 (reference)
                betas["grossIncome$15,000-$30,000"],
                betas["grossIncome$30,001-$60,000"],
                betas["grossIncome$60,001-$120,000"],
@@ -61,34 +139,55 @@ inc_levels <- c(0,                                     # <$15,000 (reference)
                betas["grossIncome>$175,000"])
 
 inc_names <- c("<$15,000", "$15,000-$30,000", "$30,001-$60,000",
-               "$60,001-$120,000", "$120,001-$175,000", ">$175,000")
+               "$60,001-$120,000", "$120,001-$175,000", ">$175,000") 
 
 ownRent_lines <- tibble(
-  ownRent = c("Owner", "Renter"),
+  ownRent = rep(c("Owner", "Renter"), each = 6),
+  grossIncome = rep(inc_names, times = 2),
   intercept = c(
-    betas["(Intercept)"], # Owner
-    betas["(Intercept)"] + betas['ownRentRenter']  # Renter
+    betas["(Intercept)"] + inc_betas, # Owner
+    betas["(Intercept)"] + betas['ownRentRenter'] + inc_betas  # Renter
   ),
-  slope = c(
+  slope = rep(c(
     betas["logppfvl"], # Owner
     betas["logppfvl"] + betas["logppfvl:ownRentRenter"] # Renter
-    )
-)
+    ), each = 6
+))
 
 ggplot(pseudo_log_transform, aes(x = logppfvl, y = logihpAmount, color = ownRent)) +
-  geom_point(alpha = 0.5) +
+  geom_point(alpha = 0.05) +
   # Model with one line per tenure
   geom_abline(
     aes(intercept = intercept, slope = slope, color = ownRent),
     data = ownRent_lines,
     linewidth = 1
   ) +
-  facet_wrap(~ grossIncome) +
+  facet_wrap(~factor(grossIncome, levels = inc_names)) +
   labs(
     x = "log(Personal property verified loss)",
     y = "log(IHP amount)",
-    color = "Tenure"
-  )
+    color = "Tenure",
+    caption = "Owner slope = 0.66 and Renter slope = 0.69",
+    title = "Linear Regression Model (NEED BETTER TITLE)"
+  ) + 
+    theme(plot.caption = element_text(size=9, color="red", face="italic")) +
+    geom_label_repel(data = ownRent_lines,
+    aes(x = 2, y = intercept + slope * 2,
+      label = paste0("intercept = ", round(intercept, 2)),
+      color = ownRent),
+    inherit.aes = FALSE, size = 2, show.legend = FALSE)
+```
+
+This figure shows a log transfromed linear regression of FEMA Individuals and Households Program (IHP) award amounts on verified personal property loss (PPFVL) for Hurricane Harvey applicants, by income group (panels) and housing tenure (color). Lines show the fitted models (owner slope = 0.66, renter slope = 0.69). Although the slopes are similar, renter aid rises slightly faster with personal property loss: a 1% increase in loss corresponds to about a 0.69% increase in aid for renters, compared with 0.66% for owners. At the same loss and income, owners consistently receive more aid than renters. The renter coefficient (ownRentRenter) is −1.03 (SE = 0.03, p < 0.001) which affects the intercept, placing the renter group lower than the homeowners. With a low standard error this coefficient is likely to stay negative. 
+
+Owners can receive Housing Assistance for home repair or replacement, which is based on the extent of structural damage. These costs can be substantial and can result in larger lump-sum assistance payments. While owners have more finiacially invested in their property and a hurricane causes major property damage their Houssing Assistabnce contributes to their final IHP amount, Renters can still apply and receive housing assistance if their home was uninhabitable, uninsured, need rental assistance, etc. Over 48,000 renter applicants reveiced FEMA housing assistantce for the Hurrican harvey storm. 
+
+Across income groups, the raw data illustartes that owners' FEAM aid exceeds their verified personal property loss for most losses (above the slope line), likely because their awards include home repair funds. Renters' predicted aid falls below their personal property loss. Owners also make up most of the applicants in the higher income groups ($60,000 to more than $175,000). The number of owners and renters in each income group is shown below.
+
+```{r}
+ggplot(pseudo_log_transform, aes(x = ownRent, fill=ownRent)) +
+  geom_bar() +
+  facet_wrap(~ grossIncome)
 ```
 
 # Spatial Autocorrelation
@@ -109,6 +208,12 @@ ggplot(resid_by_zip_sf, aes(fill = mean_resid)) +
   geom_sf() +
   scale_fill_distiller(palette = "RdYlBu", direction = 1)
 
+```
+
+The map of mean residuals by zipcode were mostly near zero concentrated around Houston (urban), but areas along the southwestern edge of the affected region tended to receive less aid than predicted. The northern region mostly received predicted or more aid. This map suggests there are location-based differences in assistance not explained by personal property loss, owner/ renter status, or income. 
+
+```{r}
+
 # Test for spatial autocorrelation of the residuals with Moran's I
 tx_zc_neighbors <- poly2nb(resid_by_zip_sf, queen = TRUE)
 tx_zc_weights <- nb2listw(tx_zc_neighbors, style = "W", zero.policy = TRUE)
@@ -118,44 +223,17 @@ resid_moran <- moran.mc(resid_by_zip_sf$mean_resid, listw = tx_zc_weights, nsim 
 plot(resid_moran)
 ```
 
-# Question
-Given PPFVL is the same, how does renter/owner status affect FEMA payout after Hurricane Harvey?
+The p value is 0.014 which is less that a signifcant value 0.05. This suggests some geographic clustering in where applicants received more or less aid than predicted. 
 
-| Column | Description |
-|---|---|
-| `ppfvl` | Unique property identifier |
-| `ihpAmount` | Total financial IHP award for Housing Assistance (`haAmount`) and/or Other Needs Assistance (`onaAmount`), in U.S. dollars |
-| `ownRent` | Is the applicant the Owner or a Renter of the damaged dwelling? O - Owner; R - Renter; null - Unknown |
-| `grossIncome` | Self-reported gross income range in U.S. dollars. Values can be <$15,000, $15,000-$30,000, $30,001-$60,000, $60,001-$120,000, $120,001-$175,000, >$175,000 |
+# Limitations
+- More varibles (housing assistance and other needs assistance) to consider the differences of IHP amount between owners and renters
+- Zeros removed from IHP amount and PPFVL
+- Many other factors at play: flood insurance, rpfvl
+- Spatial distribution of residuals   
 
+# Analysis and Results
 
-# DAG
-```{mermaid}
-flowchart LR
-  OR{"Owner/Renter: Predictor"} --> FEMA{"FEMA Payout (IHP Amount): Response"}
-  INC["Gross Income: Confounder"] --> PPFVL["Personal Property Loss: Mediator"]
-  INC --> OR
-  PPFVL --> FEMA
-```
+# Conclusion
 
-# Beta Equation
+# References
 
-$$
-\begin{aligned}
-\log(\text{IHP}) = {} & \beta_0 + \beta_1 \log(\text{PPFVL}) + \beta_2\,\text{Renter} \\
-& + \beta_3\,\text{Inc}_{15\text{–}30k} + \beta_4\,\text{Inc}_{30\text{–}60k} + \beta_5\,\text{Inc}_{60\text{–}120k} \\
-& + \beta_6\,\text{Inc}_{120\text{–}175k} + \beta_7\,\text{Inc}_{>175k} \\
-& + \beta_8 \left[\log(\text{PPFVL}) \times \text{Renter}\right] + \varepsilon \\[6pt]
-\varepsilon \sim {} & \text{Normal}(0, \sigma)
-\end{aligned}
-$$
-
-| Tenure | Intercept | Slope |
-|---|---|---|
-| Owner | $\beta_0$ + gross income factor | $\beta_1$ |
-| Renter | $\beta_0$ + $\beta_2$ + gross income factor| $\beta_1$ + $\beta_8$ |
-
-
-```{r}
-
-```
