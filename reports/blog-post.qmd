@@ -1,18 +1,41 @@
 ---
 title: "Weathering the Storm: FEMA Aid for Homeowners and Renters After Hurricane Harvey"
 description: "A Statistical Comparison of FEMA Assistance for Homeowners and Renters with Equivalent Personal Property Loss and Gross Income"
-date: 12-10-2026
+date: 12-11-2026
 execute: 
   warning: false
 ---
 
 # Introduction and Background
 
+In August 2017, Hurricane Harvey hit South Texas, near Houston, as a Category 4 hurricane that brought catastrophic flooding. Over several days, the record-breaking rainfall caused widespread damage at a fast rate that communities did not have time to prepare. Hurricane Harvey damaged more than 200,000 homes and businesses and upwards of 30,000 people were displaced (NESDIS, 2024).
 
+When the storm struck Houston, there were just 18 affordable homes for every 100 of the lowest-income households (NLIHC, 2019). For families already under financial strain, post-disaster assistance is critical to secure safe and stable housing. Although renters do not directly bear the cost of repairing housing damage because they do not own their homes, their recovery depends on landlords' as well as the government’s ability to make timely repairsb to their homes and communities. A case study of Hurricane Sandy found that post disaster relief was delayed for years in lower-income neighborhoods (Harwood, 2026). If a families' home has become uninhabitable post disaster, their recovery also depends on their ability to find temporary housing within their budget as well as deal with the finiacial loss of their personal belongings that can substantially hinder their ability to get back on their feet.
+
+FEMA's Individuals and Households Program (IHP) helps eligible residents recover by providing assistance for housing and other disaster-related needs not covered by insurance. While both renters and homeowners can apply for IHP assistance, this analysis examines how payouts differ between the two groups.
 
 # About the Data
 
+**FEMA Individuals and Households Program (IHP) Registrants Data**
 
+This dataset contains non-identifiable records of households that applied for FEMA's Individuals and Households Program (IHP) following federally declared disasters. It includes information on applicant characteristics, housing status, reported losses, and disaster assistance provided through Housing Assistance (HA) and Other Needs Assistance (ONA). This dataset was filtered to only include the Huricane Harvey (disaster code: 4332) registrants. The original data comes from the FEMA Open Dataset Database: https://www.fema.gov/openfema-data-page/individual-assistance-housing-registrants-large-disasters-v1
+
+Source: Li, S., Pi, Y., & Retchless, D. (2026). disaster_4332.csv. Gulf of Mexico Research Initiative Information and Data Cooperative (GRIIDC). https://data.griidc.org/data/O1.x158.000:0004
+
+**TIGER/Line Shapefiles**
+
+This dataset contains the shapefiles filtered to only include the Texas zipcodes and census tract information. 
+
+Source: U.S. Census Bureau. (2026). TIGER/Line shapefiles. U.S. Department of Commerce. https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2026.html
+
+# References
+Federal Emergency Management Agency. Individual Assistance housing registrants – large disasters (Version 1). OpenFEMA. https://www.fema.gov/openfema-data-page/individual-assistance-housing-registrants-large-disasters-v1
+
+Harwood, K. W. H. (2026). The impact of natural disasters on rental markets: Heterogeneous effects, rental subsidies, and equity in disaster recovery. Journal of Urban Economics, 153, 103862. https://doi.org/[DOI]
+
+National Environmental Satellite, Data, and Information Service. (2024, August 26). Hurricane Harvey: A look back seven years later. National Oceanic and Atmospheric Administration. https://www.nesdis.noaa.gov/news/hurricane-harvey-look-back-seven-years-later
+
+National Low Income Housing Coalition. (2019, August 21). Hurricane impact: Harvey [Fact sheet]. https://nlihc.org/sites/default/files/Hurricane-Impact-Harvey.pdf
 
 # Question
 Given PPFVL is the same, how does renter/owner status affect FEMA payout after Hurricane Harvey?
@@ -25,7 +48,6 @@ Given PPFVL is the same, how does renter/owner status affect FEMA payout after H
 | `ownRent` | Is the applicant the Owner or a Renter of the damaged dwelling? Owner, Renter and Unknown | Categorical - Main Predictor |
 | `grossIncome` | Self-reported gross income range in U.S. dollars. Values can be <$15,000, $15,000-$30,000, $30,001-$60,000, $60,001-$120,000, $120,001-$175,000, >$175,000 | Categorical Predictor (Confounder) |
 
-
 # DAG
 ```{mermaid}
 flowchart LR
@@ -37,9 +59,9 @@ flowchart LR
 
 # Hypothesis
 
-H0 = There is no difference in FEMA Individuals and Housing Program payout between homeowners and renters when PPFVL is the same. (beta_1 = beta_8)
+H0 = Holding PPFVL and income constant, there is no difference in FEMA IHP payouts between renters and homeowners after Hurricane Harvey. (As PPFVL increases, both homeowners and renters will receieve the same amount of IHP payouts.)
 
-HA =  There is a difference in FEMA Individuals and Housing Program payout between homeowners and renters when PPFVL is the same. (beta_1 =/ beta_8)
+HA = Holding PPFVL and income constant, FEMA IHP payouts differ between renters and homeowners after Hurricane Harvey. (As PPFVL increases, homeowners and renters will not receieve the same amount of IHP payouts.)
 
 
 # Beta Equation
@@ -70,6 +92,30 @@ theme_set(theme_bw())
 ```{r}
 harvey <- read_csv("data/disaster_4332.csv")
 tx_zcta <- st_read("data/tl_2010_48_zcta510/tl_2010_48_zcta510.shp")
+```
+
+# Data Exploration
+
+```{r}
+ggplot(harvey, aes(ihpAmount)) +
+    geom_histogram(binwidth = 10000) +
+    scale_x_continuous(labels = scales::dollar)
+
+ggplot(harvey, aes(ppfvl)) +
+    geom_histogram(binwidth = 10000) +
+    scale_x_continuous(labels = scales::dollar)
+
+owner_renter <- harvey |>
+    count(ownRent) 
+ggplot(owner_renter, aes(x = ownRent, y = n)) +
+    geom_col() 
+
+ggplot(harvey, aes(x = log(ppfvl), y = log(ihpAmount), color = ownRent)) +
+  geom_point(alpha = 0.2, size = 0.8) +
+  facet_wrap("ownRent") +
+  scale_x_continuous(labels = scales::dollar) +
+  scale_y_continuous(labels = scales::dollar) +
+  labs(x = "Personal property loss, log transformed", y = "Total IHP amount, log transformed")
 ```
 
 # Data Cleaning
