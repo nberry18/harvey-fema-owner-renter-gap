@@ -12,7 +12,7 @@ In August 2017, Hurricane Harvey hit South Texas, near Houston, as a Category 4 
 
 When the storm struck Houston, there were just 18 affordable homes for every 100 of the lowest-income households (NLIHC, 2019). For families already under financial strain, post-disaster assistance is critical to secure safe and stable housing. Although renters do not directly bear the cost of repairing housing damage because they do not own their homes, their recovery depends on landlords' as well as the government’s ability to make timely repairsb to their homes and communities. A case study of Hurricane Sandy found that post disaster relief was delayed for years in lower-income neighborhoods (Harwood, 2026). If a families' home has become uninhabitable post disaster, their recovery also depends on their ability to find temporary housing within their budget as well as deal with the finiacial loss of their personal belongings that can substantially hinder their ability to get back on their feet.
 
-FEMA's Individuals and Households Program (IHP) helps eligible residents recover by providing assistance for housing and other disaster-related needs not covered by insurance. While both renters and homeowners can apply for IHP assistance, this analysis examines how payouts differ between the two groups.
+FEMA's Individuals and Households Program (IHP) helps eligible residents recover by providing assistance for housing and other disaster-related needs not covered by insurance. FEMA Individuals & Households Program Approved $1,656,898,380.50 dollars to registrants affected by the hurricane. While both renters and homeowners can apply for IHP assistance, this analysis examines how payouts differ between the two groups.
 
 # About the Data
 
@@ -63,9 +63,7 @@ H0 = Holding PPFVL and income constant, there is no difference in FEMA IHP payou
 
 HA = Holding PPFVL and income constant, FEMA IHP payouts differ between renters and homeowners after Hurricane Harvey. (As PPFVL increases, homeowners and renters will not receieve the same amount of IHP payouts.)
 
-
-# Beta Equation
-
+# Regression Model Equation
 $$
 \begin{aligned}
 \log(\text{IHP}) = {} & \beta_0 + \beta_1 \log(\text{PPFVL}) + \beta_2\,\text{Renter} \\
@@ -76,77 +74,95 @@ $$
 \end{aligned}
 $$
 
-# Load in Packages
+# Import Packages
 ```{r}
+#| output: False
 library(tidyverse)
-library(geosphere)
-library(sf)
-library(spdep)
-library(ggrepel)
+library(geosphere) # calculates, distances, directions and areas on the Earth's surface
+library(sf) # process spatial data
+library(spdep) # Moran's I
+library(ggrepel) # text labels for ggplot
 
 set.seed(222)
 theme_set(theme_bw())
 ```
 
-# Load Data
+# Import Data
 ```{r}
+#| output: False
 harvey <- read_csv("data/disaster_4332.csv")
 tx_zcta <- st_read("data/tl_2010_48_zcta510/tl_2010_48_zcta510.shp")
 ```
 
 # Data Exploration
+In this initial data exploration, I examined the key predictor and response variables to understand the distribution of the raw data. The dataset contains 890,926 rows and 71 columns. The owner and renter groups are roughly evenly split, with around 443,000 registrants in each housing tenure type. The exploration also showed that IHP payouts change very little for each additional dollar increase as well as PPFVL. Both variables have a weak increase on the raw dollar scale. Both variables are strongly right-skewed, with many small values and few large ones. To reduce this skew and better approximate a normal distribution, I log-transformed both variables in the final analysis.
+
+I chose personal property FEMA verified loss (ppfvl) as the continuous predictor because both homeowners and renters affected by the storm could experience damage to personal belongings, separate from structural or land damage. This makes ppfvl a comparable measure of loss across all tenure types. Real property FEMA verified loss (rpfvl) measures damage to the home's structure instead. Because renters do not own the structure and are not eligible for repair assistance, rpfvl applies only to homeowners and cannot serve as a common measure of loss for both groups.
 
 ```{r}
+# Response variable visual: IHP Amount
 ggplot(harvey, aes(ihpAmount)) +
     geom_histogram(binwidth = 10000) +
-    scale_x_continuous(labels = scales::dollar)
+    scale_x_continuous(labels = scales::dollar) +
+    labs(title = "ihpAmount Raw Data Distribution")
 
+# Confounder predictor variable visual: PPFVL
 ggplot(harvey, aes(ppfvl)) +
     geom_histogram(binwidth = 10000) +
-    scale_x_continuous(labels = scales::dollar)
+    scale_x_continuous(labels = scales::dollar) +
+    labs(title = "PPFVL Raw Data Distribution")
 
+# Categorical main predictor variable count and visual: ownRent
 owner_renter <- harvey |>
     count(ownRent) 
 ggplot(owner_renter, aes(x = ownRent, y = n)) +
-    geom_col() 
+    geom_col() +
+    labs(title = "Owner and Rent Count Distribution")
 
+# Log transformed visual of ihpAmount and ppfvl colored by ownRent groups
 ggplot(harvey, aes(x = log(ppfvl), y = log(ihpAmount), color = ownRent)) +
   geom_point(alpha = 0.2, size = 0.8) +
   facet_wrap("ownRent") +
   scale_x_continuous(labels = scales::dollar) +
   scale_y_continuous(labels = scales::dollar) +
-  labs(x = "Personal property loss, log transformed", y = "Total IHP amount, log transformed")
+  labs(x = "Personal property loss, log transformed", y = "Total IHP amount, log transformed", title = "Raw Data: Log Transformed IHP Amount and PPFVL Relationship Colored by OwnRent Groups")
 ```
 
 # Data Cleaning
+Since the FEMA dataset is large, I kept only the seven columns relevant to my analysis. I did not include `haAmount` (Housing Assistance) or `onaAmount` (Other Needs Assistance) variables in my analysis, because together they make up each registrant's total IHP payout (`ihpAmount`). Adding them in place of `ihpAmount` would have added ambiguity to the analysis on the total affect of owners vs renters on final `ihpAmount`.
+
+I had to investigate into if renters could receive `haAmount`. Lots of owners can receive Housing Assistance for home repair or replacement based on the extent of structural damage, which can result in large lump-sum payments. Renters do not receive repair assistance because they do not own their homw, but they remain eligible for `haAmount`in other forms, such as rental assistance when their home is uninhabitable. After Hurricane Harvey, more than 48,000 renter applicants received FEMA Housing Assistance. 
+
 ```{r}
 # Select columns
 harvey_filtered <- harvey |>
     select(ownRent, ppfvl, grossIncome, ihpAmount, onaAmount, haAmount, damagedZipCode) |> 
-    filter(ownRent %in% c("Owner", "Renter")) # get rid of non-labled rows
+    filter(ownRent %in% c("Owner", "Renter")) # remove unknown tenure type
+
+# Check to see if any renters recieved `haAmount`
+ha_Renters <- harvey_filtered |> 
+  filter(ownRent == "Renter", haAmount > 0)
 
 # Log Transform
-pseudo_log_transform <- harvey_filtered |> 
-    filter(ppfvl>0, ihpAmount>0) |> 
+log_transform_harvey <- harvey_filtered |> 
+    filter(ppfvl>0, ihpAmount>0) |> # get rid of zeros for log() model to run
     mutate(
-      logihpAmount = log(ihpAmount), 
-      logppfvl = log(ppfvl),  
-      grossIncome = ifelse(grossIncome == "0", "<$15,000", grossIncome),
+      logihpAmount = log(ihpAmount), # log transform response
+      logppfvl = log(ppfvl),  # log transform predictor
+      grossIncome = ifelse(grossIncome == "0", "<$15,000", grossIncome), # Add $0 gross income group with <$15,000 gross income group
       co2 = factor(grossIncome, levels = c("<$15,000", "$15,000-$30,000", "$30,001-$60,000", "$60,001-$120,000", "$120,001-$175,000", ">$175,000 "))) 
 ```
 
+# Cleaned Data - Log Transformed Variables Visulized
 ```{r}
-ha_Renters <- harvey_filtered |> 
-  filter(ownRent == "Renter", haAmount > 0)
-```
-
-# Raw Data Visulized
-```{r}
-pseudo_log_transform |> 
+log_transform_harvey |> 
   filter(ppfvl<50000) |> 
   ggplot(aes(x=logppfvl, y=logihpAmount)) +
-  geom_hex()
+  geom_hex() +
+  labs(title = "Log Transformed PPFVL and IHP Amount")
 ```
+
+This plot shows a clear positive relationship between `logppfvl` and `logihpAmount`, as households have larger personal property losses (PPFVL), they tend to recieve a larger IHP payout. The log scale helps this relationship be clearly visualized, showing a strong relationship between the two variables.
 
 # Log Transformed Linear Model
 
@@ -157,13 +173,13 @@ Log transformed linear model: The raw data of PPFVL is right-skewed and the chan
 
 ```{r}
 # Pseudo Log Transform Linear Model
-lm_pseudo_log_transform <- lm(logihpAmount ~ logppfvl * ownRent + grossIncome, data = pseudo_log_transform)
+lm_log_transform <- lm(logihpAmount ~ logppfvl * ownRent + grossIncome, data = log_transform_harvey)
 
 # Model summary
-summary(lm_pseudo_log_transform)
+summary(lm_log_transform)
 ```
 
-| Tenure | Intercept | Slope |
+| Tenure | Intercept (not including change in intercept between gross income groups) | Slope |
 |---|---|---|
 | Owner | $\beta_0$ + gross income factor | $\beta_1$ |
 | Renter | $\beta_0$ + $\beta_2$ + gross income factor| $\beta_1$ + $\beta_8$ |
@@ -172,10 +188,7 @@ summary(lm_pseudo_log_transform)
 
 # Linear Model Graph
 ```{r}
-lm_pseudo_log_transform <- lm(logihpAmount ~ logppfvl * ownRent + grossIncome, data = pseudo_log_transform)
-summary(lm_pseudo_log_transform)
-
-betas <- coef(lm_pseudo_log_transform)
+betas <- coef(lm_log_transform)
 
 inc_betas <- c(0,                                     # <$15,000 (reference)
                betas["grossIncome$15,000-$30,000"],
@@ -200,7 +213,7 @@ ownRent_lines <- tibble(
     ), each = 6
 ))
 
-ggplot(pseudo_log_transform, aes(x = logppfvl, y = logihpAmount, color = ownRent)) +
+ggplot(log_transform_harvey, aes(x = logppfvl, y = logihpAmount, color = ownRent)) +
   geom_point(alpha = 0.05) +
   # Model with one line per tenure
   geom_abline(
@@ -226,8 +239,6 @@ ggplot(pseudo_log_transform, aes(x = logppfvl, y = logihpAmount, color = ownRent
 
 This figure shows a log transfromed linear regression of FEMA Individuals and Households Program (IHP) award amounts on verified personal property loss (PPFVL) for Hurricane Harvey applicants, by income group (panels) and housing tenure (color). Lines show the fitted models (owner slope = 0.66, renter slope = 0.69). Although the slopes are similar, renter aid rises slightly faster with personal property loss: a 1% increase in loss corresponds to about a 0.69% increase in aid for renters, compared with 0.66% for owners. At the same loss and income, owners consistently receive more aid than renters. The renter coefficient (ownRentRenter) is −1.03 (SE = 0.03, p < 0.001) which affects the intercept, placing the renter group lower than the homeowners. With a low standard error this coefficient is likely to stay negative. 
 
-Owners can receive Housing Assistance for home repair or replacement, which is based on the extent of structural damage. These costs can be substantial and can result in larger lump-sum assistance payments. While owners have more finiacially invested in their property and a hurricane causes major property damage their Houssing Assistabnce contributes to their final IHP amount, Renters can still apply and receive housing assistance if their home was uninhabitable, uninsured, need rental assistance, etc. Over 48,000 renter applicants reveiced FEMA housing assistantce for the Hurrican harvey storm. 
-
 Across income groups, the raw data illustartes that owners' FEAM aid exceeds their verified personal property loss for most losses (above the slope line), likely because their awards include home repair funds. Renters' predicted aid falls below their personal property loss. Owners also make up most of the applicants in the higher income groups ($60,000 to more than $175,000). The number of owners and renters in each income group is shown below.
 
 ```{r}
@@ -238,9 +249,9 @@ ggplot(pseudo_log_transform, aes(x = ownRent, fill=ownRent)) +
 
 # Spatial Autocorrelation
 ```{r}
-pseudo_log_transform$resid <- resid(lm_pseudo_log_transform)
+log_transform_harvey$resid <- resid(lm_log_transform)
 
-resid_by_zip <- pseudo_log_transform |> 
+resid_by_zip <- log_transform_harvey |> 
   summarize(mean_resid = mean(resid), N = n(), .by = damagedZipCode) |> 
   mutate(damagedZipCode = as.character(damagedZipCode))
 
