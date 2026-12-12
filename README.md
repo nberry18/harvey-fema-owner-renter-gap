@@ -3,13 +3,13 @@
 <img width="1200" height="804" alt="STORM-HARVEY" src="https://github.com/user-attachments/assets/0da721ec-c12a-4ae0-82ea-886c6ab5a894" />
 
 ## Purpose
-This repository examines the difference between the amoungt of IHP compensation between homeowners and renters after Hurricane Harvey. FEMA's Individuals and Households Program (IHP) helps eligible residents recover by providing assistance for housing and other disaster-related needs not covered by insurance. FEMA Individuals & Households Program Approved $1,656,898,380.50 dollars to registrants affected by the hurricane. While both renters and homeowners can apply for IHP assistance, this analysis examines how payouts differ between the two groups.
+This repository examines the difference between the amount of IHP compensation between homeowners and renters after Hurricane Harvey. FEMA's Individuals and Households Program (IHP) helps eligible residents recover by providing assistance for housing and other disaster-related needs not covered by insurance. FEMA Individuals & Households Program Approved $1,656,898,380.50 dollars to registrants affected by the hurricane.
 
 # Question
 Given PPFVL is the same, how does renter/owner status affect FEMA payout after Hurricane Harvey?
 
 ## Overview
-Statistical analysis that uses a log-transformed linear model. The FEMA IHP payouts were modeled with an ordinary least squares (OLS) linear regression on the log scale. Both IHP payouts and personal property FEMA-verified losses (PPFVL) are both very right-skewed showing that most households receive modest IHP amounts for personal property loss while a few receive very large ones.
+The FEMA IHP payouts were modeled with an ordinary least squares (OLS) linear regression on the log scale. Both IHP payouts and personal property FEMA-verified losses (PPFVL) are both very right-skewed showing that most households receive modest IHP amounts for personal property loss while a few receive very large ones.
 
 ```{r}
 harvey-fema-owner-renter-gap
