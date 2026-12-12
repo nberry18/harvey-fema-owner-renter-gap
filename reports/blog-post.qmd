@@ -102,6 +102,7 @@ tx_zcta <- st_read("data/tl_2010_48_zcta510/tl_2010_48_zcta510.shp")
 ```
 
 ## Data Exploration
+
 In this initial data exploration, I examined the key predictor and response variables to understand the distribution of the raw data. The dataset contains 890,926 rows and 71 columns. The owner and renter groups are roughly evenly split, with around 443,000 registrants in each housing tenure type. The exploration also showed that IHP payouts change very little for each additional dollar increase as well as PPFVL. Both variables have a weak increase on the raw dollar scale. Both variables are strongly right-skewed, with many small values and few large ones. To reduce this skew and better approximate a normal distribution, I log-transformed both variables in the final analysis.
 
 I chose personal property FEMA verified loss (ppfvl) as the continuous predictor because both homeowners and renters affected by the storm could experience damage to personal belongings, separate from structural or land damage. This makes ppfvl a comparable measure of loss across all tenure types. Real property FEMA verified loss (rpfvl) measures damage to the home's structure instead. Because renters do not own the structure and are not eligible for repair assistance, rpfvl applies only to homeowners and cannot serve as a common measure of loss for both groups.
@@ -136,6 +137,7 @@ ggplot(harvey, aes(x = log(ppfvl), y = log(ihpAmount), color = ownRent)) +
 ```
 
 ## Data Cleaning
+
 Since the FEMA dataset is large, I kept only the seven columns relevant to my analysis. I did not include `haAmount` (Housing Assistance) or `onaAmount` (Other Needs Assistance) variables in my analysis, because together they make up each registrant's total IHP payout (`ihpAmount`). Adding them in place of `ihpAmount` would have added ambiguity to the analysis on the total affect of owners vs renters on final `ihpAmount`.
 
 ```{r}
@@ -187,9 +189,9 @@ summary(lm_log_transform)
 
 ## Coefficents Highlighted
 
-| Beta | Coeffient | Estimate |
-|---|---|---|
-| $\beta_0$ |  Intercept |  3.627041 |
+| Beta | Coeffient | Estimate | 
+|---|---|---|---|
+| $\beta_0$ |  Intercept |  3.627041 | 
 | $\beta_1$ | logppfvl (slope for reference group: owners) | 0.661012 |
 | $\beta_2$ | ownRentRenter (change in intercept for dummy variable: renters) | -1.033031  |
 | $\beta_3$ | grossIncome>175,000| -0.297171 (change in intercept) |
@@ -243,7 +245,7 @@ ggplot(log_transform_harvey, aes(x = logppfvl, y = logihpAmount, color = ownRent
     y = "log(IHP amount)",
     color = "Tenure",
     caption = "Owner slope = 0.66 and Renter slope = 0.69",
-    title = "Linear Regression Model (NEED BETTER TITLE)"
+    title = "The Relationship Between Log of Verified Personal Property Loss and Log of FEMA IHP Payout for Owners and Renters"
   ) + 
     theme(plot.caption = element_text(size=9, color="red", face="italic")) +
     geom_label_repel(data = ownRent_lines,
@@ -261,53 +263,23 @@ Across income groups, the raw data illustartes that owners' FEAM aid exceeds the
 
 # Analysis
 
-The `logppfvl:ownRentRenter` coeffient is statiscally significant at a 0.05 significance level with a p-value of 3.89e-11. This means that the relationship between `ownRentRenter` and `logppfvl` is statistically different from the relationship of `logppfvl` at the reference level (homeowners). The `intercept` coeffient for the reference group is 3.62 meaning when logppfvl = 1, y = e^3.627 = 37.6 dollars in IHP starting compensation for homeowners from FEMA. The `ownRentRenter` intercept coeffient (also has a significant p-value of < 2e-16) is -1.03, meaning the renter group intercept is 2.59 and when transformed back, y = e^3.627 = 13.3 dollars in IHP starting compensation for renters from FEMA. 
+The `logppfvl:ownRentRenter` coeffient is statiscally significant at a 0.05 significance level with a p-value of 3.89e-11. This means that the relationship between the slope of logihp on logppfvl is statistically different between renters and owners. The `ownRentRenter` intercept coeffient (with a p-value of < 2e-16) is -1.03, meaning the renter group intercept is 2.59 and when transformed back from log(), y = e^3.627 = 13.3 dollars in IHP starting compensation for renters from FEMA. This also shows that renters trend to overall get less IHP compensation while homeowners when at the same amount of personal propoerty loss receive a higher IHP amount. This directly addresses the main question of this analysis, that owners are given more resources and support after Hurricane Harvey than renters. 
 
 Based on the p-values of the coeffients from this analysis, we would reject the null hypothesis. With significant p-values of the `logppfvl:ownRentRenter` and `logppfvl` coeffients there is enough evidence to reject the null hypothesis in favor of the alternative. There is a statistically significant difference between the homeowners and renters IHP payout. 
 
-# Limitations
-- More varibles (housing assistance and other needs assistance) to consider the differences of IHP amount between owners and renters
-- Zeros removed from IHP amount and PPFVL
-- Many other factors at play: flood insurance, rpfvl
-- Spatial distribution of residuals   
-
 # Limitations and Next Steps
-## Spatial Autocorrelation
 
-```{r}
-log_transform_harvey$resid <- resid(lm_log_transform)
-
-resid_by_zip <- log_transform_harvey |> 
-  summarize(mean_resid = mean(resid), N = n(), .by = damagedZipCode) |> 
-  mutate(damagedZipCode = as.character(damagedZipCode))
-
-resid_by_zip_sf <- tx_zcta |> 
-  select(ZCTA5CE10) |> 
-  right_join(resid_by_zip, by = join_by(ZCTA5CE10 == damagedZipCode)) |> 
-  filter(!st_is_empty(geometry))
-
-# map of residuals, aggregated by zip code
-ggplot(resid_by_zip_sf, aes(fill = mean_resid)) +
-  geom_sf() +
-  scale_fill_distiller(palette = "RdYlBu", direction = 1)
-
-# Test for spatial autocorrelation of the residuals with Moran's I
-tx_zc_neighbors <- poly2nb(resid_by_zip_sf, queen = TRUE)
-tx_zc_weights <- nb2listw(tx_zc_neighbors, style = "W", zero.policy = TRUE)
-
-# Run a permutation on Moran's I
-resid_moran <- moran.mc(resid_by_zip_sf$mean_resid, listw = tx_zc_weights, nsim = 999, zero.policy = TRUE)
-plot(resid_moran)
-```
-
-The map of mean residuals by zipcode were mostly near zero concentrated around Houston (urban), but areas along the southwestern edge of the affected region tended to receive less aid than predicted. The northern region mostly received predicted or more aid. This map suggests there are location-based differences in assistance not explained by personal property loss, owner/ renter status, or income. 
-
-The p value is 0.014 which is less that a signifcant value 0.05. This suggests some geographic clustering in where applicants received more or less aid than predicted. 
+While the difference between renters and homeowners was statistically significant, homeowner and renter status may not be the most important predictor of IHP amount. The slopes for renters (0.66) and homeowners (0.69) were very close. The main difference was best highlighted in baseline payout gap (intercept coeffients) rather than in how payouts change with loss. The model also leaves out variables that likely shape IHP payouts. Future analyses could include whether households had flood insurance, which reduces eligible IHP because FEMA cannot duplicate insurance benefits, and whether renters lived in multi-family housing. These factors may help explain why renters receive smaller IHP payouts. This analysis also only looks at Hurricane Harvey, it would be interesting to look at another hurricane to compare. 
 
 # Conclusion
 
+
+
 # Acknowledgments
 
+This analysis is based off coursework from the Environmental Data Science 222 course at the Bren School University: https://eds-222-stats-f26.github.io/course-materials/week1.html.  
+
+Thank you to Max Czapanskiy and Sloane Stephenson for their guidance and support throughout this project. 
 
 # References
 *Federal Emergency Management Agency. Individual Assistance housing registrants – large disasters (Version 1). OpenFEMA. https://www.fema.gov/openfema-data-page/individual-assistance-housing-registrants-large-disasters-v1*

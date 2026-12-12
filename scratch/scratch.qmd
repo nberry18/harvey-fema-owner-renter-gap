@@ -1,0 +1,30 @@
+## Spatial Autocorreltaion
+```{r}
+log_transform_harvey$resid <- resid(lm_log_transform)
+
+resid_by_zip <- log_transform_harvey |> 
+  summarize(mean_resid = mean(resid), N = n(), .by = damagedZipCode) |> 
+  mutate(damagedZipCode = as.character(damagedZipCode))
+
+resid_by_zip_sf <- tx_zcta |> 
+  select(ZCTA5CE10) |> 
+  right_join(resid_by_zip, by = join_by(ZCTA5CE10 == damagedZipCode)) |> 
+  filter(!st_is_empty(geometry))
+
+# map of residuals, aggregated by zip code
+ggplot(resid_by_zip_sf, aes(fill = mean_resid)) +
+  geom_sf() +
+  scale_fill_distiller(palette = "RdYlBu", direction = 1)
+
+# Test for spatial autocorrelation of the residuals with Moran's I
+tx_zc_neighbors <- poly2nb(resid_by_zip_sf, queen = TRUE)
+tx_zc_weights <- nb2listw(tx_zc_neighbors, style = "W", zero.policy = TRUE)
+
+# Run a permutation on Moran's I
+resid_moran <- moran.mc(resid_by_zip_sf$mean_resid, listw = tx_zc_weights, nsim = 999, zero.policy = TRUE)
+plot(resid_moran)
+```
+
+The map of mean residuals by zipcode were mostly near zero concentrated around Houston (urban), but areas along the southwestern edge of the affected region tended to receive less aid than predicted. The northern region mostly received predicted or more aid. This map suggests there are location-based differences in assistance not explained by personal property loss, owner/ renter status, or income. 
+
+The p value is 0.014 which is less that a signifcant value 0.05. This suggests some geographic clustering in where applicants received more or less aid than predicted. 
