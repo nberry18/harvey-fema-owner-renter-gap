@@ -1,9 +1,13 @@
 ---
-title: "Weathering the Storm: FEMA Aid for Homeowners and Renters After Hurricane Harvey"
-description: "A Statistical Comparison of FEMA Assistance for Homeowners and Renters with Equivalent Personal Property Loss and Gross Income"
+title: "Weathering the Storm: FEMA Aid for Homeowners and Renters After Hurricane Harvey Analysis"
+description: "A Statistical Comparison of FEMA IHP Assistance for Homeowners and Renters with Equivalent Personal Property Loss and Gross Income"
+author: "Nina Berry"
 date: 12-11-2026
 execute: 
   warning: false
+format:
+  html:
+    code-fold: true
 ---
 
 # Introduction and Background
@@ -20,22 +24,13 @@ FEMA's Individuals and Households Program (IHP) helps eligible residents recover
 
 This dataset contains non-identifiable records of households that applied for FEMA's Individuals and Households Program (IHP) following federally declared disasters. It includes information on applicant characteristics, housing status, reported losses, and disaster assistance provided through Housing Assistance (HA) and Other Needs Assistance (ONA). This dataset was filtered to only include the Huricane Harvey (disaster code: 4332) registrants. The original data comes from the FEMA Open Dataset Database: https://www.fema.gov/openfema-data-page/individual-assistance-housing-registrants-large-disasters-v1
 
-Source: Li, S., Pi, Y., & Retchless, D. (2026). disaster_4332.csv. Gulf of Mexico Research Initiative Information and Data Cooperative (GRIIDC). https://data.griidc.org/data/O1.x158.000:0004
+*Source: Li, S., Pi, Y., & Retchless, D. (2026). disaster_4332.csv. Gulf of Mexico Research Initiative Information and Data Cooperative (GRIIDC). https://data.griidc.org/data/O1.x158.000:0004*
 
 **TIGER/Line Shapefiles**
 
 This dataset contains the shapefiles filtered to only include the Texas zipcodes and census tract information. 
 
-Source: U.S. Census Bureau. (2026). TIGER/Line shapefiles. U.S. Department of Commerce. https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2026.html
-
-# References
-Federal Emergency Management Agency. Individual Assistance housing registrants – large disasters (Version 1). OpenFEMA. https://www.fema.gov/openfema-data-page/individual-assistance-housing-registrants-large-disasters-v1
-
-Harwood, K. W. H. (2026). The impact of natural disasters on rental markets: Heterogeneous effects, rental subsidies, and equity in disaster recovery. Journal of Urban Economics, 153, 103862. https://doi.org/[DOI]
-
-National Environmental Satellite, Data, and Information Service. (2024, August 26). Hurricane Harvey: A look back seven years later. National Oceanic and Atmospheric Administration. https://www.nesdis.noaa.gov/news/hurricane-harvey-look-back-seven-years-later
-
-National Low Income Housing Coalition. (2019, August 21). Hurricane impact: Harvey [Fact sheet]. https://nlihc.org/sites/default/files/Hurricane-Impact-Harvey.pdf
+*Source: U.S. Census Bureau. (2026). TIGER/Line shapefiles. U.S. Department of Commerce. https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2026.html*
 
 # Question
 Given PPFVL is the same, how does renter/owner status affect FEMA payout after Hurricane Harvey?
@@ -46,12 +41,12 @@ Given PPFVL is the same, how does renter/owner status affect FEMA payout after H
 | `ppfvl` | FEMA-determined value of disaster-caused damage to personal property components, including appliances, furniture, etc. | Continous Predictor (Mediator) |
 | `ihpAmount` | Total financial IHP award for Housing Assistance (`haAmount`) and/or Other Needs Assistance (`onaAmount`), in U.S. dollars | Continous Response |
 | `ownRent` | Is the applicant the Owner or a Renter of the damaged dwelling? Owner, Renter and Unknown | Categorical - Main Predictor |
-| `grossIncome` | Self-reported gross income range in U.S. dollars. Values can be <$15,000, $15,000-$30,000, $30,001-$60,000, $60,001-$120,000, $120,001-$175,000, >$175,000 | Categorical Predictor (Confounder) |
+| `grossIncome` | Self-reported gross income range categories in U.S. dollars | Categorical Predictor (Confounder) |
 
 # DAG
 ```{mermaid}
 flowchart LR
-  OR{"Owner/Renter: Predictor"} --> FEMA{"FEMA Payout - IHP Amount: Response"}
+  OR("Owner/Renter: Predictor") --> FEMA("FEMA Payout - IHP Amount: Response")
   INC("Gross Income") --> PPFVL("Personal Property Loss")
   INC --> OR
   PPFVL --> FEMA
@@ -59,10 +54,13 @@ flowchart LR
 
 # Hypothesis
 
-H0 = Holding PPFVL and income constant, there is no difference in FEMA IHP payouts between renters and homeowners after Hurricane Harvey. (As PPFVL increases, both homeowners and renters will receieve the same amount of IHP payouts.)
+*H0* = Holding PPFVL and income constant, there is no difference in FEMA IHP payouts between renters and homeowners after Hurricane Harvey. (As PPFVL increases, both homeowners and renters will receieve the same amount of IHP payouts.)
 
-HA = Holding PPFVL and income constant, FEMA IHP payouts differ between renters and homeowners after Hurricane Harvey. (As PPFVL increases, homeowners and renters will not receieve the same amount of IHP payouts.)
+$\beta_1 = \beta_8 = 0$$
 
+*HA* = Holding PPFVL and income constant, FEMA IHP payouts differ between renters and homeowners after Hurricane Harvey. (As PPFVL increases, homeowners and renters will not receieve the same amount of IHP payouts.)
+
+$\beta_1 \neq 0 \text{ or } \beta_8 \neq 0$$
 # Regression Model Equation
 $$
 \begin{aligned}
@@ -74,7 +72,16 @@ $$
 \end{aligned}
 $$
 
-# Import Packages
+| Tenure | Intercept (not including change in intercept between gross income groups) | Slope |
+|---|---|---|
+| Owner | $\beta_0$ + gross income factor | $\beta_1$ |
+| Renter | $\beta_0$ + $\beta_2$ + gross income factor | $\beta_1$ + $\beta_8$ |
+
+The table aboves shows which betas help describe the different slopes and intercepts the two tenure groups: homeowners (reference level) and renters (dummy variable).
+
+# Data and Methods
+
+## Import Packages
 ```{r}
 #| output: False
 library(tidyverse)
@@ -87,14 +94,14 @@ set.seed(222)
 theme_set(theme_bw())
 ```
 
-# Import Data
+## Import Data
 ```{r}
 #| output: False
 harvey <- read_csv("data/disaster_4332.csv")
 tx_zcta <- st_read("data/tl_2010_48_zcta510/tl_2010_48_zcta510.shp")
 ```
 
-# Data Exploration
+## Data Exploration
 In this initial data exploration, I examined the key predictor and response variables to understand the distribution of the raw data. The dataset contains 890,926 rows and 71 columns. The owner and renter groups are roughly evenly split, with around 443,000 registrants in each housing tenure type. The exploration also showed that IHP payouts change very little for each additional dollar increase as well as PPFVL. Both variables have a weak increase on the raw dollar scale. Both variables are strongly right-skewed, with many small values and few large ones. To reduce this skew and better approximate a normal distribution, I log-transformed both variables in the final analysis.
 
 I chose personal property FEMA verified loss (ppfvl) as the continuous predictor because both homeowners and renters affected by the storm could experience damage to personal belongings, separate from structural or land damage. This makes ppfvl a comparable measure of loss across all tenure types. Real property FEMA verified loss (rpfvl) measures damage to the home's structure instead. Because renters do not own the structure and are not eligible for repair assistance, rpfvl applies only to homeowners and cannot serve as a common measure of loss for both groups.
@@ -128,10 +135,8 @@ ggplot(harvey, aes(x = log(ppfvl), y = log(ihpAmount), color = ownRent)) +
   labs(x = "Personal property loss, log transformed", y = "Total IHP amount, log transformed", title = "Raw Data: Log Transformed IHP Amount and PPFVL Relationship Colored by OwnRent Groups")
 ```
 
-# Data Cleaning
+## Data Cleaning
 Since the FEMA dataset is large, I kept only the seven columns relevant to my analysis. I did not include `haAmount` (Housing Assistance) or `onaAmount` (Other Needs Assistance) variables in my analysis, because together they make up each registrant's total IHP payout (`ihpAmount`). Adding them in place of `ihpAmount` would have added ambiguity to the analysis on the total affect of owners vs renters on final `ihpAmount`.
-
-I had to investigate into if renters could receive `haAmount`. Lots of owners can receive Housing Assistance for home repair or replacement based on the extent of structural damage, which can result in large lump-sum payments. Renters do not receive repair assistance because they do not own their homw, but they remain eligible for `haAmount`in other forms, such as rental assistance when their home is uninhabitable. After Hurricane Harvey, more than 48,000 renter applicants received FEMA Housing Assistance. 
 
 ```{r}
 # Select columns
@@ -153,7 +158,9 @@ log_transform_harvey <- harvey_filtered |>
       co2 = factor(grossIncome, levels = c("<$15,000", "$15,000-$30,000", "$30,001-$60,000", "$60,001-$120,000", "$120,001-$175,000", ">$175,000 "))) 
 ```
 
-# Cleaned Data - Log Transformed Variables Visulized
+I had to investigate if renters could receive `haAmount` from FEMA. Lots of owners can receive Housing Assistance for home repair or replacement based on the extent of structural damage, which can result in large lump-sum payments. Renters do not receive repair assistance because they do not own their homw, but they remain eligible for `haAmount`in other forms, such as rental assistance when their home is uninhabitable. After Hurricane Harvey, more than 48,000 renter applicants received FEMA Housing Assistance. 
+
+### Log Transformed Variables Visualized
 ```{r}
 log_transform_harvey |> 
   filter(ppfvl<50000) |> 
@@ -164,29 +171,38 @@ log_transform_harvey |>
 
 This plot shows a clear positive relationship between `logppfvl` and `logihpAmount`, as households have larger personal property losses (PPFVL), they tend to recieve a larger IHP payout. The log scale helps this relationship be clearly visualized, showing a strong relationship between the two variables.
 
-# Log Transformed Linear Model
+## Log-Transformed Linear Regression Model
 
-## About the model
+I modeled the FEMA IHP payouts with an ordinary least squares (OLS) linear regression on the log scale. Both IHP payouts and personal property FEMA-verified losses (PPFVL) are both very right-skewed showing that most households receive modest IHP amounts for personal property loss while a few receive very large ones. Fitting the model in raw dollars would produce non-normal residuals with extreme variance since the few extreme values would heavily influence the coeffient estimates. Log-transforming IHP and PPFVL pulls in the long right tail to be a somewhat normal distribution, so the residuals are closer to normal and spread veenly, which better aligns with the OLS principles. For the two log-transformed variables, in order for the log() to work I did only PPFVL and IHP amounts greater than 0. This aligned with my focus to only to look at the relationship of homeowner and renter registrants that had personal property loss and recieved IHP amounts from FEMA. 
 
-Log transformed linear model: The raw data of PPFVL is right-skewed and the change between each dollar was very small. Log-transforming the variables created a more normal distribution. Because dollar amounts for PPFVL were concentrated at low values with a long tail of large ones and IHP amounts are also in U.S. dollars and skewed, both variables were log transformed. Because log(0) is undefined, applicants with $0 in either variable were removed. This limits the analysis to applicants who had verified personal property loss and received IHP aid, so the model describes how much aid recipients got relative to their losses, not who was approved or denied.
-
-
+# Results
 ```{r}
-# Pseudo Log Transform Linear Model
+#| output: False
+# Log-Transformed Linear Model Regression
 lm_log_transform <- lm(logihpAmount ~ logppfvl * ownRent + grossIncome, data = log_transform_harvey)
 
 # Model summary
 summary(lm_log_transform)
 ```
 
-| Tenure | Intercept (not including change in intercept between gross income groups) | Slope |
+## Coefficents Highlighted
+
+| Beta | Coeffient | Estimate |
 |---|---|---|
-| Owner | $\beta_0$ + gross income factor | $\beta_1$ |
-| Renter | $\beta_0$ + $\beta_2$ + gross income factor| $\beta_1$ + $\beta_8$ |
+| $\beta_0$ |  Intercept |  3.627041 |
+| $\beta_1$ | logppfvl (slope for reference group: owners) | 0.661012 |
+| $\beta_2$ | ownRentRenter (change in intercept for dummy variable: renters) | -1.033031  |
+| $\beta_3$ | grossIncome>175,000| -0.297171 (change in intercept) |
+| $\beta_4$ | grossIncome120,001-175,000 (change in intercept) | -0.214532  |
+| $\beta_5$ | grossIncome15,000-30,000 (change in intercept) | 0.058441 |
+| $\beta_6$ | grossIncome30,001-60,000 (change in intercept) | -0.058050 |
+| $\beta_7$ | grossIncome60,001-120,000 (change in intercept) | -0.132986 |
+| $\beta_8$ | logppfvl:ownRentRenter (change in slope for dummy variable: renters)| 0.028789 |
 
-## Coegfficent Described
+*Interactive Term Highlight:*
+This model includes an interaction term between log-PPFVL and tenure (logppfvl:ownRentRenter) that estimates different slopes for renter and owners. I included this because I expect the relationship between personal property loss and IHP payouts to differ between renters and homeowner. Meaning that as log-PPFVL increases, log-IHP may increase or descrease at a different rate for each group. Differences between the groups, such as types of payouts, eligibility, property, etc. could change how much IHP payout FEMA approves for the same amount of personal property lost. 
 
-# Linear Model Graph
+## Linear Model Graph
 ```{r}
 betas <- coef(lm_log_transform)
 
@@ -237,15 +253,12 @@ ggplot(log_transform_harvey, aes(x = logppfvl, y = logihpAmount, color = ownRent
     inherit.aes = FALSE, size = 2, show.legend = FALSE)
 ```
 
-This figure shows a log transfromed linear regression of FEMA Individuals and Households Program (IHP) award amounts on verified personal property loss (PPFVL) for Hurricane Harvey applicants, by income group (panels) and housing tenure (color). Lines show the fitted models (owner slope = 0.66, renter slope = 0.69). Although the slopes are similar, renter aid rises slightly faster with personal property loss: a 1% increase in loss corresponds to about a 0.69% increase in aid for renters, compared with 0.66% for owners. At the same loss and income, owners consistently receive more aid than renters. The renter coefficient (ownRentRenter) is −1.03 (SE = 0.03, p < 0.001) which affects the intercept, placing the renter group lower than the homeowners. With a low standard error this coefficient is likely to stay negative. 
+This figure shows a log-transfromed linear regression of FEMA Individuals and Households Program (IHP) award amounts on verified personal property loss (PPFVL) for Hurricane Harvey applicants, by income group (panels) and housing tenure (color). 
+
+The renters group had a positive relationship (slope = 0.69) as `logppfvl` increases `logihpAmount` increases 
+Lines show the fitted models (owner slope = 0.66, renter slope = 0.69). Although the slopes are similar, renter aid rises slightly faster with personal property loss: a 1% increase in loss corresponds to about a 0.69% increase in aid for renters, compared with 0.66% for owners. At the same loss and income, owners consistently receive more aid than renters. The renter coefficient (ownRentRenter) is −1.03 (SE = 0.03, p < 0.001) which affects the intercept, placing the renter group lower than the homeowners. With a low standard error this coefficient is likely to stay negative. 
 
 Across income groups, the raw data illustartes that owners' FEAM aid exceeds their verified personal property loss for most losses (above the slope line), likely because their awards include home repair funds. Renters' predicted aid falls below their personal property loss. Owners also make up most of the applicants in the higher income groups ($60,000 to more than $175,000). The number of owners and renters in each income group is shown below.
-
-```{r}
-ggplot(pseudo_log_transform, aes(x = ownRent, fill=ownRent)) +
-  geom_bar() +
-  facet_wrap(~ grossIncome)
-```
 
 # Spatial Autocorrelation
 ```{r}
@@ -264,7 +277,6 @@ resid_by_zip_sf <- tx_zcta |>
 ggplot(resid_by_zip_sf, aes(fill = mean_resid)) +
   geom_sf() +
   scale_fill_distiller(palette = "RdYlBu", direction = 1)
-
 ```
 
 The map of mean residuals by zipcode were mostly near zero concentrated around Houston (urban), but areas along the southwestern edge of the affected region tended to receive less aid than predicted. The northern region mostly received predicted or more aid. This map suggests there are location-based differences in assistance not explained by personal property loss, owner/ renter status, or income. 
@@ -282,15 +294,27 @@ plot(resid_moran)
 
 The p value is 0.014 which is less that a signifcant value 0.05. This suggests some geographic clustering in where applicants received more or less aid than predicted. 
 
+# Analysis 
+
 # Limitations
 - More varibles (housing assistance and other needs assistance) to consider the differences of IHP amount between owners and renters
 - Zeros removed from IHP amount and PPFVL
 - Many other factors at play: flood insurance, rpfvl
 - Spatial distribution of residuals   
 
-# Analysis and Results
+# Conclusion and Next Steps
 
-# Conclusion
+# Acknowledgments
 
 # References
+*Federal Emergency Management Agency. Individual Assistance housing registrants – large disasters (Version 1). OpenFEMA. https://www.fema.gov/openfema-data-page/individual-assistance-housing-registrants-large-disasters-v1*
 
+*Harwood, K. W. H. (2026). The impact of natural disasters on rental markets: Heterogeneous effects, rental subsidies, and equity in disaster recovery. Journal of Urban Economics, 153, 103862. https://doi.org/[DOI]*
+
+*Li, S., Pi, Y., & Retchless, D. (2026). disaster_4332.csv. Gulf of Mexico Research Initiative Information and Data Cooperative (GRIIDC). https://data.griidc.org/data/O1.x158.000:0004*
+
+*National Environmental Satellite, Data, and Information Service. (2024, August 26). Hurricane Harvey: A look back seven years later. National Oceanic and Atmospheric Administration. https://www.nesdis.noaa.gov/news/hurricane-harvey-look-back-seven-years-later*
+
+*National Low Income Housing Coalition. (2019, August 21). Hurricane impact: Harvey [Fact sheet]. https://nlihc.org/sites/default/files/Hurricane-Impact-Harvey.pdf*
+
+*U.S. Census Bureau. (2026). TIGER/Line shapefiles. U.S. Department of Commerce. https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2026.html*
