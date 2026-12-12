@@ -190,7 +190,7 @@ summary(lm_log_transform)
 ## Coefficents Highlighted
 
 | Beta | Coeffient | Estimate | 
-|---|---|---|---|
+|---|---|---|
 | $\beta_0$ |  Intercept |  3.627041 | 
 | $\beta_1$ | logppfvl (slope for reference group: owners) | 0.661012 |
 | $\beta_2$ | ownRentRenter (change in intercept for dummy variable: renters) | -1.033031  |
