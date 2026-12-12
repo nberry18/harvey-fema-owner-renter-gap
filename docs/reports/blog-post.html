@@ -375,7 +375,7 @@ window.Quarto = {
 </section>
 <section id="data-cleaning" class="level2">
 <h2 class="anchored" data-anchor-id="data-cleaning">Data Cleaning</h2>
-<p>Since the FEMA dataset is large, I kept only the seven columns relevant to my analysis. I did not include <code>haAmount</code> (Housing Assistance) or <code>onaAmount</code> (Other Needs Assistance) variables in my analysis, because together they make up each registrant’s total IHP payout (<code>ihpAmount</code>). Adding them in place of <code>ihpAmount</code> would have added ambiguity to the analysis on the total affect of owners vs renters on final <code>ihpAmount</code>.</p>
+<p>Since the FEMA dataset is large, I kept only the seven columns relevant to my analysis. I did not include <code>haAmount</code> (Housing Assistance) or <code>onaAmount</code> (Other Needs Assistance) variables in my analysis, because together they make up each registrant’s total IHP payout (<code>ihpAmount</code>). Adding those variables in place of <code>ihpAmount</code> would have added ambiguity to the analysis on the total affect of owners vs renters on final <code>ihpAmount</code>.</p>
 <div class="cell">
 <details class="code-fold">
 <summary>Code</summary>
@@ -471,8 +471,8 @@ window.Quarto = {
 </tr>
 <tr class="even">
 <td><span class="math inline">\(\beta_3\)</span></td>
-<td>grossIncome&gt;175,000</td>
-<td>-0.297171 (change in intercept)</td>
+<td>grossIncome&gt;175,000 (change in intercept)</td>
+<td>-0.297171</td>
 </tr>
 <tr class="odd">
 <td><span class="math inline">\(\beta_4\)</span></td>
@@ -573,12 +573,12 @@ window.Quarto = {
 <h1>Conclusion</h1>
 <section id="analysis" class="level2">
 <h2 class="anchored" data-anchor-id="analysis">Analysis</h2>
-<p>The <code>logppfvl:ownRentRenter</code> coeffient is statiscally significant at a 0.05 significance level with a p-value of 3.89e-11. This means that the relationship between the slope of logihp on logppfvl is statistically different between renters and owners. The <code>ownRentRenter</code> intercept coeffient (with a p-value of &lt; 2e-16) is -1.03, meaning the renter group intercept is 2.59 and when transformed back from log(), y = e^3.627 = 13.3 dollars in IHP starting compensation for renters from FEMA. This also shows that renters trend to overall get less IHP compensation while homeowners when at the same amount of personal propoerty loss receive a higher IHP amount. This directly addresses the main question of this analysis, that owners are given more resources and support after Hurricane Harvey than renters.</p>
+<p>The <code>logppfvl:ownRentRenter</code> coeffient is statiscally significant at a 0.05 significance level with a p-value of 3.89e-11. This means that the relationship between the slope of logihp on logppfvl is statistically different between renters and owners. The <code>ownRentRenter</code> intercept coeffient (with a p-value of &lt; 2e-16) is -1.03, meaning the renter group intercept is 2.59 and when transformed back from the log(), y = e^3.627 = 13.3 dollars in IHP starting compensation for renters from FEMA. This also shows that renters trend to have an overall less IHP compensation while homeowners when at the same amount of personal propoerty loss receive a higher IHP amount. This directly addresses the main question of this analysis, that owners are given more resources and support after Hurricane Harvey than renters.</p>
 <p>Based on the p-values of the coeffients from this analysis, we would reject the null hypothesis. With significant p-values of the <code>logppfvl:ownRentRenter</code> and <code>logppfvl</code> coeffients there is enough evidence to reject the null hypothesis in favor of the alternative. There is a statistically significant difference between the homeowners and renters IHP payout.</p>
 </section>
 <section id="limitations-and-next-steps" class="level2">
 <h2 class="anchored" data-anchor-id="limitations-and-next-steps">Limitations and Next Steps</h2>
-<p>While the difference between renters and homeowners was statistically significant, homeowner and renter status may not be the most important predictor of IHP amount. The slopes for renters (0.66) and homeowners (0.69) were very close. The main difference was best highlighted in baseline payout gap (intercept coeffients) rather than in how payouts change with loss. The model also leaves out variables that likely shape IHP payouts. Future analyses could include whether households had flood insurance, which reduces eligible IHP because FEMA cannot duplicate insurance benefits, and whether renters lived in multi-family housing. These factors may help explain why renters receive smaller IHP payouts. This analysis also only looks at Hurricane Harvey, it would be interesting to look at another hurricane to compare.</p>
+<p>While the difference between renters and homeowners was statistically significant, homeowner and renter status may not be the most important predictor of IHP amount. The slopes for renters (0.66) and homeowners (0.69) were very close. The main difference was best highlighted in baseline payout gap (intercept coeffients) rather than in how payouts change with loss. The model also leaves out variables that likely shape IHP payouts. Future analyses could include whether households had flood insurance affects eligibility IHP, and whether renters lived in multi-family housing. These factors may help explain why renters receive smaller IHP payouts. This analysis also only looks at Hurricane Harvey, it would be interesting to look at another hurricane to compare.</p>
 <section id="future-statistical-analysis-spatial-autocorrelation" class="level3">
 <h3 class="anchored" data-anchor-id="future-statistical-analysis-spatial-autocorrelation">Future Statistical Analysis: Spatial Autocorrelation</h3>
 <div class="cell">
