@@ -18,6 +18,7 @@ When the storm struck Houston, there were just 18 affordable homes for every 100
 
 FEMA's Individuals and Households Program (IHP) helps eligible residents recover by providing assistance for housing and other disaster-related needs not covered by insurance. FEMA Individuals & Households Program Approved $1,656,898,380.50 dollars to registrants affected by the hurricane. While both renters and homeowners can apply for IHP assistance, this analysis examines how payouts differ between the two groups.
 
+
 # About the Data
 
 **FEMA Individuals and Households Program (IHP) Registrants Data**
@@ -257,23 +258,57 @@ ggplot(log_transform_harvey, aes(x = logppfvl, y = logihpAmount, color = ownRent
 
 This figure shows a log-transfromed linear regression of FEMA Individuals and Households Program (IHP) award amounts on verified personal property loss (PPFVL) for Hurricane Harvey applicants, by income group (panels) and housing tenure (color). 
 
-Both the renters and the owners have a positive slope. The renters group had a slope of 0.69 and homeowners have a slope of slope of 0.66. Renter aid rises slightly faster with personal property loss as there is a 1% increase in persoanl property loss to about a 0.69% increase in IHP payout for renters, compared with 0.66% for owners. However, the owners group start at a higher intercept meaning that they trend to having a greater IHP payout. At the same loss and income, owners consistently receive more aid than renters. The renter coefficient (ownRentRenter) is −1.03 (SE = 0.03) which affects the intercept, placing the renter group lower than the homeowners in terms of aid given by FEMA. Since this coefficient has a low standard error it is likely to stay negative. 
+Both the renters and the owners have a positive slope. The renters group had a slope of 0.69 and homeowners have a slope of slope of 0.66. Renter aid rises slightly faster with personal property loss as there is a 1% increase in persoanl property loss to about a 0.69% increase in IHP payout for renters, compared with 0.66% for owners. However, the owners group start at a higher intercept meaning that they trend to having a greater IHP payout. At the same loss and income, owners consistently receive more aid than renters. The renter coefficient (ownRentRenter) is −1.03 (SE = 0.03) which affects the intercept, placing the renter group lower than the homeowners in terms of aid given by FEMA. Since this intercept coefficient has a low standard error it is likely to stay negative. 
 
 Across income groups, the raw data illustartes that owners' FEAM aid exceeds their verified personal property loss for most losses (above the slope line), likely because their awards include home repair funds. Renters' predicted aid falls below their personal property loss. Owners also make up most of the applicants in the higher income groups ($60,000 to more than $175,000). The number of owners and renters in each income group is shown below.
 
-# Analysis
+# Conclusion
+
+## Analysis
 
 The `logppfvl:ownRentRenter` coeffient is statiscally significant at a 0.05 significance level with a p-value of 3.89e-11. This means that the relationship between the slope of logihp on logppfvl is statistically different between renters and owners. The `ownRentRenter` intercept coeffient (with a p-value of < 2e-16) is -1.03, meaning the renter group intercept is 2.59 and when transformed back from log(), y = e^3.627 = 13.3 dollars in IHP starting compensation for renters from FEMA. This also shows that renters trend to overall get less IHP compensation while homeowners when at the same amount of personal propoerty loss receive a higher IHP amount. This directly addresses the main question of this analysis, that owners are given more resources and support after Hurricane Harvey than renters. 
 
 Based on the p-values of the coeffients from this analysis, we would reject the null hypothesis. With significant p-values of the `logppfvl:ownRentRenter` and `logppfvl` coeffients there is enough evidence to reject the null hypothesis in favor of the alternative. There is a statistically significant difference between the homeowners and renters IHP payout. 
 
-# Limitations and Next Steps
+## Limitations and Next Steps
 
 While the difference between renters and homeowners was statistically significant, homeowner and renter status may not be the most important predictor of IHP amount. The slopes for renters (0.66) and homeowners (0.69) were very close. The main difference was best highlighted in baseline payout gap (intercept coeffients) rather than in how payouts change with loss. The model also leaves out variables that likely shape IHP payouts. Future analyses could include whether households had flood insurance, which reduces eligible IHP because FEMA cannot duplicate insurance benefits, and whether renters lived in multi-family housing. These factors may help explain why renters receive smaller IHP payouts. This analysis also only looks at Hurricane Harvey, it would be interesting to look at another hurricane to compare. 
 
-# Conclusion
+### Future Statistical Analysis: Spatial Autocorrelation
+```{r}
+# Save the residuals
+log_transform_harvey$resid <- resid(lm_log_transform)
 
+# Mean of the residuals
+resid_by_zip <- log_transform_harvey |> 
+  summarize(mean_resid = mean(resid), N = n(), .by = damagedZipCode) |> 
+  mutate(damagedZipCode = as.character(damagedZipCode))
 
+# Join Texas Spatial Data
+resid_by_zip_sf <- tx_zcta |> 
+  select(ZCTA5CE10) |> 
+  right_join(resid_by_zip, by = join_by(ZCTA5CE10 == damagedZipCode)) |> 
+  filter(!st_is_empty(geometry))
+
+# Map of residuals that is aggregated by zip code
+ggplot(resid_by_zip_sf, aes(fill = mean_resid)) +
+  geom_sf() +
+  scale_fill_distiller(palette = "RdYlBu", direction = 1)
+
+# Test for spatial autocorrelation of the residuals with Moran's I
+tx_zc_neighbors <- poly2nb(resid_by_zip_sf, queen = TRUE)
+tx_zc_weights <- nb2listw(tx_zc_neighbors, style = "W", zero.policy = TRUE)
+
+# Run a permutation on Moran's I
+resid_moran <- moran.mc(resid_by_zip_sf$mean_resid, listw = tx_zc_weights, nsim = 999, zero.policy = TRUE)
+plot(resid_moran)
+```
+
+The map of mean residuals by zipcode were mostly near zero concentrated around Houston (urban), but areas along the southwestern edge of the affected region tended to receive less aid than predicted. The northern region mostly received predicted or more aid. This map suggests there are location-based differences in assistance not explained by personal property loss, owner/ renter status, or income. This would be an interesting next step in the analysis by bringing in other variables and looking at the spread of the residuals to know more about the spatial biases at play. 
+
+# Final Thoughts
+
+Hurricane Harvey affected thousands peole across Texas. Support from FEMA is critical for communities to recover. Due to your tenure status, this model identified a gap in FEMA IHP payouts between homeowners and renters when holding PPFVL and gross income constant. 
 
 # Acknowledgments
 
