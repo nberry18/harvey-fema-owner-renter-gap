@@ -308,7 +308,7 @@ The map of mean residuals by zipcode were mostly near zero concentrated around H
 
 # Final Thoughts
 
-Hurricane Harvey affected thousands peole across Texas. Support from FEMA is critical for communities to recover. Due to your tenure status, this model identified a gap in FEMA IHP payouts between homeowners and renters when holding PPFVL and gross income constant. 
+Hurricane Harvey affected thousands peole across Texas. Support from FEMA is critical for communities to recover. Due to your tenure status, this model identified a gap in FEMA IHP payouts between homeowners and renters when holding PPFVL and gross income constant.  
 
 # Acknowledgments
 
